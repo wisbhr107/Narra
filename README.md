@@ -1,93 +1,68 @@
 # Narra — Crónicas, memorias y cuadernos personales
 
-Narra es una aplicación web artesanal escrita en TypeScript para escribir, organizar y leer historias y diarios personales. Diseñada con una estética editorial cálida de vitela, papel pautado y tipografías literarias (*Merriweather* y *Plus Jakarta Sans*).
+Narra es una aplicación web escrita en TypeScript para escribir, organizar y leer historias personales.
 
----
+## Inicio local
 
-## 🚀 Instalación y ejecución
+1. Instala dependencias con `npm install`.
+2. Configura Google Identity Services siguiendo la sección siguiente.
+3. Abre dos terminales: en una ejecuta `npm run dev:api`; en la otra, `npm run dev`.
+4. Abre la dirección que muestra Vite, normalmente `http://localhost:5173`.
 
-1. **Instalar dependencias:**
-   ```bash
-   npm install
-   ```
+## Inicio de sesión Google en desarrollo
 
-2. **Iniciar la API y el servidor de desarrollo** (en dos terminales):
-   ```bash
-   npm run dev:api
-   ```
-   ```bash
-   npm run dev
-   ```
+El registro se realiza automáticamente en el primer acceso con Google. La ruta `/registro` redirige a `/login`.
 
-3. **Compilar para producción:**
-   ```bash
-   npm run build
-   ```
+1. En Google Cloud crea un cliente OAuth de tipo aplicación web.
+2. Añade `http://localhost:5173` como origen JavaScript autorizado.
+3. Copia `.env.example` a `.env` y pega el ID de cliente en `VITE_GOOGLE_CLIENT_ID`.
+4. Copia `.dev.vars.example` a `.dev.vars`. Pon el mismo ID en `GOOGLE_CLIENT_ID` y genera localmente un valor aleatorio largo para `SESSION_SECRET` (por ejemplo, con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+5. Reinicia Vite y Wrangler después de cambiar las variables.
 
-4. **Comprobar los tipos sin generar archivos:**
-   ```bash
-   npm run typecheck
-   ```
+No pongas secretos en `VITE_*`: Vite los publica en el navegador. El secreto de sesión solo va en `.dev.vars`, que está ignorado por Git. En este flujo el navegador recibe de Google una credencial; el Worker la valida y crea una cookie de sesión HttpOnly.
 
----
+## Datos locales
 
-## 👥 Cuentas de demostración
+`npm run dev:api` ejecuta Wrangler con `--local` y guarda D1 en `.wrangler/narra-copy`. `wrangler.jsonc` no activa `remote: true`. El Worker de desarrollo debe mostrar que el binding D1 está en modo local y escuchar en `http://127.0.0.1:8787`. La interfaz Vite usa la API local configurada en el proyecto.
 
-El sistema incluye autenticación simulada persistida en `localStorage` con dos perfiles de prueba:
-
-| Rol | Correo | Contraseña | Acceso |
-|---|---|---|---|
-| **Administrador** | `admin@narra.com` | `admin12345` | Acceso total, incluyendo `/admin/categorias` |
-| **Cronista / Autor** | `cronista@narra.es` | `tinta12345` | Mis historias y Editor personal |
-
----
-
-## 📖 Pantallas y Rutas del Proyecto
-
-- `/` — **Inicio**: Catálogo público con buscador en vivo, filtrado por chips y botón para desplegar más historias.
-- `/login` — **Iniciar sesión**: Formulario de acceso con alerta de credenciales no coincidentes.
-- `/registro` — **Crear cuenta**: Formulario con validación de correo y contraseña (mínimo 8 caracteres).
-- `/mis-historias` — **Mis historias** *(Ruta protegida)*: Barra lateral artesanal, filtros por categoría/etiqueta/orden, alternador de vista cuadrícula/lista y opciones para editar y eliminar crónicas.
-- `/editor/:id` — **Editor de Manuscrito** *(Ruta protegida)*: Hoja de papel pautado editable con `contentEditable`, contador de palabras en tiempo real, pestañas laterales deslizables con CSS puro (Apariencia, Pegatinas, Imágenes, Texto), botón Guardar con animación de estado y pluma flotante con Asistente de Escritura.
-- `/historia/:id` — **Lectura**: Vista de libro con barra superior de progreso vinculada al scroll, índice interactivo de capítulos y botones anterior/siguiente.
-- `/admin/categorias` — **Gestión de categorías** *(Solo Administrador)*: Tabla para crear, renombrar y eliminar categorías, con diálogo de bloqueo para categorías que tienen historias asignadas.
-# Cloudflare D1 y Worker
-
-El Worker lee y guarda historias, capítulos y categorías en D1. El inicio de sesión sigue usando las cuentas locales guardadas en `localStorage`.
-
-## Desarrollo local aislado
-
-`npm run dev:api` ejecuta Wrangler con `--local` y persiste D1 en `.wrangler/narra-copy`. El archivo `wrangler.jsonc` no activa `remote: true`, por lo que este entorno no debe escribir en la base remota. Al arrancar, Wrangler debe mostrar `env.DB (narra) D1 Database local` y una dirección local como `http://127.0.0.1:8787`.
-
-Para iniciar el proyecto, abre dos terminales:
+Para iniciar los servidores, usa dos terminales:
 
 ```bash
 npm run dev:api
-```
-
-```bash
 npm run dev
 ```
 
-El Worker conserva los datos entre reinicios en `.wrangler/narra-copy`. Para reconstruir la copia local a partir de la exportación incluida en `docs/bd/` (esto reemplaza los datos de esa copia local):
+La copia local persiste entre reinicios. Para reconstruirla desde una exportación local existente (esto reemplaza los datos de esa copia):
 
 ```bash
 npx wrangler d1 execute narra --local --persist-to .wrangler/narra-copy --file docs/bd/narra-d1-remota-2026-11-17.sql
 ```
 
-La exportación contiene los datos de la D1 remota y está excluida de Git. El comando de arriba lleva `--local`; no lo cambies por `--remote` para las pruebas de este proyecto. Para usar la base remota en el futuro habrá que decidirlo explícitamente y cambiar la configuración de Wrangler.
+No uses `--remote` para estas pruebas locales.
 
-## Rutas de la API
+## Rutas principales
 
-- `GET /api/health`, `GET /api/stories`, `GET /api/stories/:id` y `GET /api/categories` leen datos.
-- `POST /api/stories` crea una historia y `PUT /api/stories/:id` guarda sus metadatos.
-- `POST /api/stories/:id/chapters` crea un capítulo y `PUT /api/stories/:id/chapters/:chapterId` guarda su contenido HTML.
-- `DELETE /api/stories/:id` elimina una historia; la base tiene `ON DELETE CASCADE` para sus capítulos y párrafos.
+- `/`: catálogo de historias.
+- `/login`: acceso con Google.
+- `/registro`: redirige al acceso con Google.
+- `/mis-historias`: historias de la sesión.
+- `/editor/:id`: editor de capítulos.
+- `/historia/:id`: lectura.
+- `/admin/categorias`: gestión restringida al rol administrador.
 
-## Pruebas manuales del editor
+## API
 
-1. Abre una historia, escribe en el editor, pulsa **Guardar**, recarga la página y comprueba que el texto siga ahí.
-2. Edita el capítulo 1, cambia a `2/4` y escribe algo; vuelve al capítulo 1 y recarga para comprobar que cada capítulo conserva su texto.
-3. En **Mis historias**, pulsa **Nueva historia** y comprueba que aparece en la lista.
-4. Pulsa **Eliminar** en una historia, confirma y verifica que desaparezca de la lista local.
-5. Con el editor abierto, detén `npm run dev:api` con `Ctrl+C`, escribe algo y espera el autoguardado: debe aparecer **Error al guardar** y el texto debe seguir visible. Reinicia `npm run dev:api`, pulsa **Guardar** y comprueba que se guarde.
+- `GET /api/health`, `GET /api/stories`, `GET /api/stories/:id`, `GET /api/categories`.
+- `POST /api/auth/google`, `GET /api/auth/me`, `POST /api/auth/logout`.
+- `POST /api/stories`, `PUT /api/stories/:id`.
+- `POST /api/stories/:id/chapters`, `PUT /api/stories/:id/chapters/:chapterId`.
+- `DELETE /api/stories/:id`.
+
+## Comprobaciones
+
+```bash
+npm run typecheck
+npm run lint
+npm run build
+```
+

@@ -1,35 +1,92 @@
-// src/pages/Login.jsx
-// Pantalla de inicio de sesión de Narra (diseño fiel a Stitch)
+// Inicio de sesión con Google Identity Services.
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 
 export default function Login() {
-  const [email, setEmail] = useState('cronista@narra.es');
-  const [password, setPassword] = useState('tinta12345');
-  const [mostrarClave, setMostrarClave] = useState(false);
   const [error, setError] = useState('');
-  const { iniciarSesion } = useAuth();
+  const [enviando, setEnviando] = useState(false);
+  const botonGoogle = useRef<HTMLDivElement>(null);
+  const { iniciarSesionGoogle } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError('');
-
-    const resultado = iniciarSesion(email, password);
-    if (resultado.exito) {
-      const destino = location.state?.from;
-      navigate(destino ? `${destino.pathname || ''}${destino.search || ''}${destino.hash || ''}` : '/mis-historias', { replace: true });
-    } else {
-      setError(resultado.mensaje);
+  const completarInicio = useCallback(async (respuesta: GoogleCredentialResponse) => {
+    if (!respuesta.credential) {
+      setError('Inicio de sesión cancelado. Puedes intentarlo de nuevo.');
+      return;
     }
-  };
+
+    setError('');
+    setEnviando(true);
+    try {
+      await iniciarSesionGoogle(respuesta.credential);
+      const estado = location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null;
+      const destino = estado?.from;
+      navigate(
+        destino ? `${destino.pathname || ''}${destino.search || ''}${destino.hash || ''}` : '/mis-historias',
+        { replace: true },
+      );
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : 'No se pudo iniciar sesión con Google.');
+    } finally {
+      setEnviando(false);
+    }
+  }, [iniciarSesionGoogle, location.state, navigate]);
+
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+    const contenedor = botonGoogle.current;
+    if (!clientId || clientId === 'PEGAR_AQUI') {
+      setError('Configura VITE_GOOGLE_CLIENT_ID en el archivo .env para usar Google.');
+      return;
+    }
+    if (!contenedor) return;
+
+    let activo = true;
+    let temporizador = 0;
+    const renderizarBoton = () => {
+      const identidad = window.google?.accounts.id;
+      if (!activo || !identidad) return false;
+      contenedor.replaceChildren();
+      identidad.initialize({ client_id: clientId, callback: completarInicio });
+      identidad.renderButton(contenedor, {
+        theme: 'outline',
+        size: 'large',
+        text: 'signin_with',
+        shape: 'pill',
+        locale: 'es',
+        width: 320,
+      });
+      setError('');
+      return true;
+    };
+
+    if (renderizarBoton()) return () => { activo = false; contenedor.replaceChildren(); };
+
+    const script = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
+    const alCargar = () => {
+      if (!renderizarBoton()) setError('No se pudo cargar Google Identity Services. Recarga la página para reintentar.');
+    };
+    const alFallar = () => setError('No se pudo cargar Google Identity Services. Comprueba tu conexión.');
+    script?.addEventListener('load', alCargar);
+    script?.addEventListener('error', alFallar);
+    temporizador = window.setTimeout(() => {
+      if (!renderizarBoton()) alFallar();
+    }, 8000);
+
+    return () => {
+      activo = false;
+      window.clearTimeout(temporizador);
+      script?.removeEventListener('load', alCargar);
+      script?.removeEventListener('error', alFallar);
+      contenedor.replaceChildren();
+    };
+  }, [completarInicio]);
 
   return (
     <div className="w-full min-h-[calc(100vh-5rem)] flex flex-col justify-between py-space-md sm:py-space-xl px-margin-mobile sm:px-margin">
-      {/* Barra superior contextual */}
       <div className="w-full max-w-5xl mx-auto flex items-center justify-between py-space-sm">
         <div className="flex items-center gap-space-sm">
           <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-surface-container-high text-primary">
@@ -37,24 +94,15 @@ export default function Login() {
           </span>
           <span className="font-label-sm text-label-sm tracking-widest uppercase text-outline">Acceso al Archivo</span>
         </div>
-        <div className="flex items-center gap-space-xs">
-          <span className="font-body-sm text-body-sm text-on-surface-variant hidden sm:inline">¿Aún no tienes cuaderno?</span>
-          <Link to="/registro" state={location.state} className="font-label-lg text-label-lg text-primary hover:text-primary-container transition-colors inline-flex items-center gap-space-xs font-semibold">
-            <span>Crear cuenta</span>
-            <span className="material-symbols-outlined text-base">arrow_forward</span>
-          </Link>
-        </div>
+        <span className="font-label-md text-label-md text-outline">Acceso seguro con Google</span>
       </div>
 
-      {/* Contenedor central de dos columnas estilo folio encuadernado */}
       <div className="w-full max-w-5xl mx-auto my-auto relative">
         <div className="relative w-full bg-surface-container-lowest rounded-xl shadow-[0_12px_40px_rgba(45,36,30,0.08)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-          {/* Marcapáginas colgante */}
           <div className="absolute top-0 right-12 w-8 h-12 bg-secondary-container rounded-b-md shadow-sm z-20 flex items-end justify-center pb-1">
             <span className="material-symbols-outlined text-on-secondary-container text-xs">bookmark</span>
           </div>
 
-          {/* Columna Izquierda: Escudo y bienvenida */}
           <div className="lg:col-span-5 bg-surface-container-low/75 p-space-xl sm:p-12 flex flex-col justify-between relative overflow-hidden">
             <div className="relative z-10 flex flex-col items-start gap-space-lg">
               <div className="relative flex items-center justify-center w-20 h-20 rounded-full bg-surface-container-high shadow-inner">
@@ -64,9 +112,7 @@ export default function Login() {
               </div>
               <div className="space-y-space-sm pt-space-xs">
                 <span className="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Cuaderno Personal</span>
-                <h1 className="font-headline-lg text-headline-lg text-on-surface leading-tight font-bold">
-                  Qué bueno verte de nuevo.
-                </h1>
+                <h1 className="font-headline-lg text-headline-lg text-on-surface leading-tight font-bold">Qué bueno verte de nuevo.</h1>
                 <p className="font-body-md text-body-md text-on-surface-variant font-light pt-space-xs">
                   Tu cuaderno sigue donde lo dejaste. Las palabras inacabadas y la tinta viva aguardan tu trazo.
                 </p>
@@ -83,77 +129,31 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Columna Derecha: Formulario de Entrada */}
           <div className="lg:col-span-7 bg-surface-container-lowest p-space-xl sm:p-12 flex flex-col justify-center relative">
             <div className="max-w-md w-full mx-auto flex flex-col gap-space-lg">
               <div className="space-y-space-xs">
                 <span className="font-label-sm text-label-sm text-outline tracking-wider uppercase font-semibold">Ingreso de Cronista</span>
                 <h2 className="font-headline-md text-headline-md text-on-surface font-bold">Iniciar sesión</h2>
+                <p className="font-body-sm text-body-sm text-on-surface-variant">
+                  Entra con tu cuenta de Google. Si es tu primera vez, tu cuaderno se crea automáticamente.
+                </p>
               </div>
 
-              {/* Banner de error */}
               {error && (
-                <div className="w-full rounded-xl bg-error-container/40 p-space-md flex items-start gap-space-sm text-on-surface shadow-sm">
-                  <div className="w-7 h-7 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center shrink-0 mt-0.5">
-                    <span className="material-symbols-outlined text-base">lock_reset</span>
-                  </div>
-                  <div className="flex-1 flex flex-col">
-                    <span className="font-label-lg text-label-lg font-bold text-tertiary">Credenciales no coincidentes</span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant">{error}</span>
-                  </div>
-                  <button type="button" onClick={() => setError('')} className="text-tertiary hover:opacity-75">
-                    <span className="material-symbols-outlined text-base">close</span>
-                  </button>
+                <div role="alert" className="w-full rounded-xl bg-error-container/40 p-space-md flex items-start gap-space-sm text-on-surface shadow-sm">
+                  <span className="material-symbols-outlined text-tertiary" aria-hidden="true">error</span>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">{error}</p>
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-space-md flex flex-col">
-                <div className="space-y-space-xs">
-                  <label className="font-label-lg text-label-lg text-on-surface font-semibold" htmlFor="email">Correo electrónico</label>
-                  <div className="relative flex items-center">
-                    <span className="material-symbols-outlined absolute left-4 text-outline text-xl pointer-events-none">mail</span>
-                    <input
-                      id="email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="cronista@narra.es"
-                      className="w-full pl-12 pr-4 py-3.5 bg-surface-container-low rounded-DEFAULT text-on-surface font-body-sm text-body-sm focus:outline-none focus:bg-surface-container focus:ring-2 focus:ring-primary-container"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-space-xs">
-                  <label className="font-label-lg text-label-lg text-on-surface font-semibold" htmlFor="password">Contraseña</label>
-                  <div className="relative flex items-center">
-                    <span className="material-symbols-outlined absolute left-4 text-outline text-xl pointer-events-none">lock</span>
-                    <input
-                      id="password"
-                      type={mostrarClave ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Escribe tu clave secreta"
-                      className="w-full pl-12 pr-12 py-3.5 bg-surface-container-low rounded-DEFAULT text-on-surface font-body-sm text-body-sm focus:outline-none focus:bg-surface-container focus:ring-2 focus:ring-primary-container"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setMostrarClave(!mostrarClave)}
-                      className="absolute right-3.5 text-outline hover:text-on-surface p-1"
-                    >
-                      <span className="material-symbols-outlined text-xl">{mostrarClave ? 'visibility_off' : 'visibility'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="pt-space-sm">
-                  <button type="submit" className="w-full py-4 px-space-xl rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-bold hover:bg-primary-container shadow-md transition-all flex items-center justify-center gap-space-sm">
-                    <span>Entrar</span>
-                    <span className="material-symbols-outlined text-xl">arrow_forward</span>
-                  </button>
-                </div>
-              </form>
+              <div className="min-h-12" onClick={() => setError('')}>
+                <div ref={botonGoogle} aria-label="Iniciar sesión con Google" />
+              </div>
+              {enviando && <p role="status" className="font-label-sm text-label-sm text-outline">Verificando tu cuenta…</p>}
+              <p className="font-label-sm text-label-sm text-outline">
+                Al continuar, Google verificará tu cuenta y Narra guardará tu perfil en la base de datos local.
+              </p>
+              <Link to="/" className="font-label-md text-label-md text-primary hover:underline">Volver al inicio</Link>
             </div>
           </div>
         </div>

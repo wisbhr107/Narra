@@ -66,6 +66,7 @@ export default function BarraLateralMisHistorias() {
           alt="Perfil"
           className="w-8 h-8 rounded-full object-cover ring-2 ring-surface-variant"
           src={usuario?.avatar || ASSETS.avatar}
+          referrerPolicy="no-referrer"
         />
         <div className="flex flex-col min-w-0">
           <span className="font-label-md text-label-md text-on-surface font-semibold truncate">

@@ -12,13 +12,19 @@ interface NavClassProps {
 
 export default function Cabecera() {
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const { usuario, cerrarSesion } = useAuth();
+  const [errorSesion, setErrorSesion] = useState('');
+  const { usuario, cargando, cerrarSesion } = useAuth();
   const navigate = useNavigate();
 
-  const handleCerrar = () => {
+  const handleCerrar = async () => {
     setMenuAbierto(false);
-    cerrarSesion();
-    navigate('/login');
+    setErrorSesion('');
+    try {
+      await cerrarSesion();
+      navigate('/login');
+    } catch {
+      setErrorSesion('No se pudo cerrar la sesión. Inténtalo de nuevo.');
+    }
   };
 
   // Clases dinámicas para marcar el enlace activo
@@ -70,6 +76,8 @@ export default function Cabecera() {
                   alt="Perfil"
                   className="w-8 h-8 rounded-full object-cover ring-2 ring-surface-variant hover:ring-secondary transition-all"
                   src={usuario.avatar || ASSETS.avatar}
+                  referrerPolicy="no-referrer"
+                  title={usuario.nombre}
                 />
               </button>
 
@@ -109,19 +117,16 @@ export default function Cabecera() {
                 </div>
               )}
             </div>
-          ) : (
+          ) : cargando ? null : (
             <div className="flex items-center gap-space-xs">
               <Link to="/login" className="px-space-md py-1.5 rounded-full font-label-md text-label-md text-primary hover:bg-surface-container transition-colors">
                 Iniciar sesión
-              </Link>
-              <Link to="/registro" className="px-space-md py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md hover:bg-primary-container shadow-sm transition-all flex items-center gap-1">
-                <span>Registrarse</span>
-                <span className="material-symbols-outlined text-xs">arrow_forward</span>
               </Link>
             </div>
           )}
         </div>
       </div>
+      {errorSesion && <p role="alert" className="absolute right-4 top-full mt-2 rounded-lg bg-error-container px-3 py-2 text-sm text-on-surface shadow-lg">{errorSesion}</p>}
     </header>
   );
 }

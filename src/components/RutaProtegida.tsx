@@ -11,8 +11,12 @@ interface RutaProtegidaProps {
 }
 
 export default function RutaProtegida({ children, requiereAdmin = false }: RutaProtegidaProps) {
-  const { usuario } = useAuth();
+  const { usuario, cargando } = useAuth();
   const location = useLocation();
+
+  if (cargando) {
+    return <p role="status" className="mx-auto max-w-3xl px-margin py-space-xl text-center">Comprobando sesión…</p>;
+  }
 
   // Si no hay sesión activa, redirigimos al login
   if (!usuario) {

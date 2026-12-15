@@ -4,7 +4,6 @@ export interface Usuario {
   id: string;
   nombre: string;
   email: string;
-  password?: string;
   rol: RolUsuario;
   avatar?: string;
 }
@@ -80,7 +79,7 @@ export interface BorradorEditor {
 
 export interface ContextoAuth {
   usuario: Usuario | null;
-  iniciarSesion: (email: string, password: string) => { exito: true } | { exito: false; mensaje: string };
-  registrar: (nombre: string, email: string, password: string) => { exito: true } | { exito: false; mensaje: string };
-  cerrarSesion: () => void;
+  cargando: boolean;
+  iniciarSesionGoogle: (credential: string) => Promise<Usuario>;
+  cerrarSesion: () => Promise<void>;
 }
