@@ -17,11 +17,13 @@ export interface AutorHistoria {
 }
 
 export interface Capitulo {
+  id?: string;
   numero: number;
   titulo: string;
   subtitulo: string;
   cita?: string;
   texto: string[];
+  html?: string;
 }
 
 export interface Historia {
@@ -30,6 +32,7 @@ export interface Historia {
   resumen: string;
   imagen: string;
   categoria: string;
+  categoriaId?: string;
   etiquetas?: string[];
   temaTag?: string;
   estado?: 'Borrador' | 'Acabada' | string;
@@ -54,6 +57,7 @@ export interface Categoria {
 }
 
 export interface PaginaManuscrito {
+  id?: string;
   capitulo: string;
   html: string;
 }
@@ -66,6 +70,12 @@ export interface AparienciaEditor {
 export interface BorradorEditor {
   titulo?: string;
   paginas?: Record<number, PaginaManuscrito>;
+  capitulosPendientes?: number[];
+  historiaPendiente?: boolean;
+  estado?: string;
+  visibilidad?: string;
+  categoriaId?: string;
+  categoria?: string;
 }
 
 export interface ContextoAuth {

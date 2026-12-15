@@ -3,6 +3,7 @@
 
 import { Link } from 'react-router-dom';
 import type { Historia } from '../types';
+import { resolverImagenHistoria } from '../hooks/useContenidoRemoto';
 
 interface TarjetaHistoriaProps {
   historia: Historia;
@@ -16,7 +17,7 @@ export default function TarjetaHistoria({ historia }: TarjetaHistoriaProps) {
       {/* Contenedor de Imagen y marcadores */}
       <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden mb-space-md bg-surface-variant">
         <img
-          src={imagen}
+          src={resolverImagenHistoria(imagen)}
           alt={titulo}
           className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
         />

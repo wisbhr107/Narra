@@ -1,13 +1,14 @@
-// src/pages/Lectura.jsx
+// src/pages/Lectura.tsx
 // Pantalla de lectura inmersiva de Narra (diseño fiel a Stitch)
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { HISTORIAS_INICIALES } from '../data/datosEjemplo';
+import { useParams, Link } from 'react-router-dom';
+import type { Historia } from '../types';
+import { useContenidoRemoto, resolverImagenHistoria } from '../hooks/useContenidoRemoto';
 
 export default function Lectura() {
   const { id } = useParams();
-  const historia = HISTORIAS_INICIALES.find((h) => h.id === id) || HISTORIAS_INICIALES[0];
+  const { datos: historia, cargando, error } = useContenidoRemoto<Historia>(`/api/stories/${encodeURIComponent(id || '')}`);
 
   const [capituloActual, setCapituloActual] = useState(1);
   const [progreso, setProgreso] = useState(25);
@@ -27,18 +28,50 @@ export default function Lectura() {
     return () => window.removeEventListener('scroll', calcularScroll);
   }, []);
 
-  const capitulos = historia.capitulos || [
-    {
-      numero: 1,
-      titulo: 'Capítulo I — La marea creciente',
-      subtitulo: 'Folio 14 — Crónica Austral · Octubre 1924',
-      cita: 'No hay faro que alumbre a quien no busca ser encontrado.',
-      texto: [
-        'El viento del norte jamás avisaba su llegada con estruendos; se filtraba, en cambio, como un murmullo helado entre las ranuras de cal que sostenían la cúpula del faro de Punta Negra. Sebastián apoyó la palma de la mano sobre el cuaderno de registros, notando la aspereza del papel secado por el salitre acumulado durante tres inviernos seguidos.',
-        'Subir los ciento cuarenta y dos escalones de hierro forjado era una liturgia que realizaba con los ojos entornados. Cada peldaño emitía una queja metálica distinta, conocida y reverenciada como las notas gastadas de un viejo armonio de aldea.',
-      ],
-    },
-  ];
+  if (cargando) {
+    return (
+      <div className="w-full min-h-[60vh] flex flex-col items-center justify-center pt-24 text-center px-margin bg-background">
+        <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
+        <p role="status" className="font-label-lg text-label-lg text-on-surface-variant">Cargando crónica desde Cloudflare D1…</p>
+      </div>
+    );
+  }
+
+  if (error || !historia) {
+    return (
+      <div className="w-full min-h-[60vh] flex flex-col items-center justify-center pt-24 text-center px-margin bg-background">
+        <span className="material-symbols-outlined text-5xl text-tertiary mb-3">auto_stories</span>
+        <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold mb-2">No encontramos esta historia</h2>
+        <p role="alert" className="font-body-md text-body-md text-on-surface-variant max-w-md mb-6">{error || 'La historia solicitada no existe o no se pudo cargar.'}</p>
+        <Link
+          to="/mis-historias"
+          className="inline-flex items-center gap-2 px-space-lg py-space-sm rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-primary-container transition-colors shadow-sm"
+        >
+          <span className="material-symbols-outlined text-sm">arrow_back</span>
+          <span>Volver a Mis historias</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const capitulosOriginales = (historia.capitulos ?? []).filter((c) => c && typeof c.numero === 'number');
+  const tieneCapitulos = capitulosOriginales.length > 0;
+
+  // Si la historia no tiene capítulos en BD, proporcionamos un capítulo inicial con la sinopsis / texto disponible
+  const capitulos = tieneCapitulos
+    ? capitulosOriginales
+    : [
+        {
+          numero: 1,
+          titulo: historia.titulo || 'Capítulo I — Sinopsis',
+          subtitulo: historia.categoria ? `Archivo de ${historia.categoria}` : 'Manuscrito de apertura',
+          cita: historia.resumen ? undefined : 'Toda gran crónica comienza con un trazo en blanco.',
+          texto: historia.resumen
+            ? [historia.resumen]
+            : ['Esta obra todavía no tiene capítulos redactados. Puedes abrir el editor para comenzar a escribir.'],
+          html: historia.resumen ? `<p>${historia.resumen}</p>` : '<p>Esta obra todavía no tiene capítulos redactados.</p>',
+        },
+      ];
 
   const capActivo = capitulos.find((c) => c.numero === capituloActual) || capitulos[0];
 
@@ -52,9 +85,18 @@ export default function Lectura() {
       <div className="max-w-7xl mx-auto px-margin py-space-xl flex flex-col lg:flex-row gap-space-xl items-start justify-center">
         {/* Barra lateral de la obra */}
         <aside className="w-full lg:w-72 shrink-0 lg:sticky lg:top-28 space-y-space-lg">
+          {/* Navegación rápida de vuelta */}
+          <Link
+            to="/mis-historias"
+            className="inline-flex items-center gap-1.5 text-on-surface-variant hover:text-primary font-label-md text-label-md transition-colors"
+          >
+            <span className="material-symbols-outlined text-base">arrow_back</span>
+            <span>Volver a Mis historias</span>
+          </Link>
+
           <div className="bg-surface-container-low rounded-lg p-space-md shadow-sm">
             <div className="w-full aspect-[3/4] rounded-md overflow-hidden relative shadow-md mb-space-md">
-              <img src={historia.imagen} alt={historia.titulo} className="w-full h-full object-cover" />
+              <img src={resolverImagenHistoria(historia.imagen)} alt={historia.titulo} className="w-full h-full object-cover" />
             </div>
             <span className="px-space-xs py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-bold uppercase">
               {historia.categoria}
@@ -63,6 +105,16 @@ export default function Lectura() {
               {historia.titulo}
             </h1>
             <p className="font-label-sm text-label-sm text-outline mt-1">{historia.autor?.nombre || 'Elena S. Valdés'}</p>
+
+            <div className="mt-space-md pt-space-sm border-t border-surface-variant/40">
+              <Link
+                to={`/editor/${historia.id}`}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-space-md py-2 rounded-xl bg-surface hover:bg-surface-container text-primary font-label-md text-label-md font-semibold transition-colors shadow-xs"
+              >
+                <span className="material-symbols-outlined text-sm">edit_note</span>
+                <span>Editar manuscrito</span>
+              </Link>
+            </div>
           </div>
 
           {/* Índice de Capítulos interactivo */}
@@ -94,6 +146,22 @@ export default function Lectura() {
 
         {/* Manuscrito central */}
         <main className="w-full max-w-[720px] flex-1">
+          {!tieneCapitulos && (
+            <div className="mb-space-lg p-space-md bg-surface-container-low rounded-xl border border-surface-variant/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-sm shadow-xs">
+              <div className="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-body-sm">
+                <span className="material-symbols-outlined text-secondary text-lg">info</span>
+                <span>Visualizando sinopsis del manuscrito. La historia aún no tiene capítulos divididos.</span>
+              </div>
+              <Link
+                to={`/editor/${historia.id}`}
+                className="inline-flex items-center gap-1 px-space-md py-1 rounded-full bg-primary text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-container transition-colors shrink-0"
+              >
+                <span className="material-symbols-outlined text-xs">edit</span>
+                <span>Escribir en editor</span>
+              </Link>
+            </div>
+          )}
+
           <article className="bg-surface-container-lowest rounded-lg p-8 sm:p-12 shadow-xl border border-surface-variant/30 [background-image:repeating-linear-gradient(to_bottom,transparent,transparent_31px,rgba(74,62,53,0.045)_31px,rgba(74,62,53,0.045)_32px)]">
             <header className="mb-space-xl text-center space-y-1">
               <span className="font-label-sm text-label-sm text-outline uppercase tracking-widest">{capActivo.subtitulo}</span>
@@ -105,11 +173,29 @@ export default function Lectura() {
 
             {/* Prosa literaria */}
             <section className="space-y-space-lg font-body-md text-body-md text-on-surface leading-[32px]">
-              {capActivo.texto.map((parrafo, i) => (
-                <p key={i} className={i === 0 ? 'text-justify first-letter:float-left first-letter:text-[60px] first-letter:leading-[0.8] first-letter:font-bold first-letter:mr-3 first-letter:text-primary first-letter:font-serif' : 'text-justify indent-8'}>
-                  {parrafo}
+              {capActivo.texto && capActivo.texto.length > 0 ? (
+                capActivo.texto.map((parrafo, i) => (
+                  <p
+                    key={i}
+                    className={
+                      i === 0
+                        ? 'text-justify first-letter:float-left first-letter:text-[60px] first-letter:leading-[0.8] first-letter:font-bold first-letter:mr-3 first-letter:text-primary first-letter:font-serif'
+                        : 'text-justify indent-8'
+                    }
+                  >
+                    {parrafo}
+                  </p>
+                ))
+              ) : capActivo.html ? (
+                <div
+                  className="prose max-w-none text-justify leading-[32px] text-on-surface"
+                  dangerouslySetInnerHTML={{ __html: capActivo.html }}
+                />
+              ) : (
+                <p className="italic text-outline text-center py-8">
+                  Este capítulo aún no tiene texto redactado.
                 </p>
-              ))}
+              )}
 
               {capActivo.cita && (
                 <div className="my-space-lg p-space-md bg-surface-container-low/80 rounded-lg shadow-inner text-center italic text-primary">
@@ -122,8 +208,8 @@ export default function Lectura() {
             <div className="mt-space-xl pt-space-md border-t border-outline-variant/30 flex items-center justify-between">
               <button
                 type="button"
-                disabled={capituloActual === 1}
-                onClick={() => setCapituloActual((p) => p - 1)}
+                disabled={capituloActual <= 1}
+                onClick={() => setCapituloActual((p) => Math.max(1, p - 1))}
                 className="px-space-md py-1.5 rounded-full bg-surface-container font-label-md text-label-md disabled:opacity-40"
               >
                 ← Capítulo anterior
@@ -131,8 +217,8 @@ export default function Lectura() {
               <span className="font-label-sm text-label-sm text-outline">{capituloActual} de {capitulos.length} capítulos</span>
               <button
                 type="button"
-                disabled={capituloActual === capitulos.length}
-                onClick={() => setCapituloActual((p) => p + 1)}
+                disabled={capituloActual >= capitulos.length}
+                onClick={() => setCapituloActual((p) => Math.min(capitulos.length, p + 1))}
                 className="px-space-md py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md disabled:opacity-40"
               >
                 Capítulo siguiente →

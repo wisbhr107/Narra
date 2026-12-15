@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Historia } from '../types';
+import { resolverImagenHistoria } from '../hooks/useContenidoRemoto';
 
 interface TarjetaMisHistoriasProps {
   historia: Historia;
@@ -35,7 +36,7 @@ export default function TarjetaMisHistorias({ historia, esLista, onEliminar }: T
 
       {/* Imagen de portada */}
       <div className={`relative overflow-hidden bg-surface-container-highest ${esLista ? 'w-full sm:w-64 h-48 sm:h-auto' : 'h-48 w-full'}`}>
-        <img src={imagen} alt={titulo} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+        <img src={resolverImagenHistoria(imagen)} alt={titulo} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
         <div className="absolute bottom-2 left-3 flex items-center gap-1.5">
           <span className={`px-2 py-0.5 rounded-full font-label-sm text-label-sm font-bold uppercase tracking-wider ${
             estado === 'Borrador' ? 'bg-secondary-container text-on-secondary-container' : 'bg-primary-fixed text-on-primary-fixed'
@@ -53,7 +54,7 @@ export default function TarjetaMisHistorias({ historia, esLista, onEliminar }: T
       <div className="flex-1 p-space-lg flex flex-col justify-between">
         <div>
           <div className="flex items-start justify-between gap-space-xs mb-space-xs">
-            <Link to={`/editor/${id}`}>
+            <Link to={`/historia/${id}`}>
               <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold group-hover:text-primary transition-colors leading-snug">
                 {titulo}
               </h2>

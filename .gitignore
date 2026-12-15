@@ -15,6 +15,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+.wrangler
+.wrangler-config
+docs/bd/*.sql
 
 # Editor directories and files
 .vscode/*

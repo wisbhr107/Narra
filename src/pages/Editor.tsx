@@ -1,104 +1,231 @@
 // src/pages/Editor.jsx
 // Pantalla del Editor de Manuscritos con TipTap, autoguardado y paneles CSS
 
-import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import { HISTORIAS_INICIALES, ASSETS } from '../data/datosEjemplo';
+import { ASSETS } from '../data/datosEjemplo';
 import PanelLateral from '../components/PanelLateral';
 import HojaEscritura from '../components/HojaEscritura';
 import Pluma from '../components/Pluma';
-import type { AparienciaEditor, BorradorEditor, PaginaManuscrito } from '../types';
+import type { AparienciaEditor, BorradorEditor, Historia, PaginaManuscrito } from '../types';
+import { useContenidoRemoto } from '../hooks/useContenidoRemoto';
+import { jsonBody, pedirApi } from '../api/narra';
 
-const PAGINAS_INICIALES: Record<number, PaginaManuscrito> = {
-  1: { capitulo: 'Capítulo I — La marea creciente', html: '<p>El viejo faro de Punta Niebla llevaba treinta inviernos en silencio, o al menos eso decían los pescadores de la cala. Sin embargo, anoche la linterna volvió a proyectar su haz ámbar sobre los acantilados de basalto. Clara ajustó su abrigo de lana, abrió su libreta de campo y comenzó a anotar cada destello con caligrafía apresurada.</p><p>El salitre impregnaba las páginas amarillentas, pero había algo más en la brisa: el aroma seco del cedro tallado y la cera derretida.</p>' },
-  2: { capitulo: 'Capítulo II — La escalera de caracol', html: '<p>Los peldaños de hierro forjado quejaban bajo el peso de sus pasos. Ciento cuarenta escalones en espiral ascendían en la penumbra, iluminados solo por rendijas estrechas donde el viento silbaba notas graves.</p>' },
-  3: { capitulo: 'Capítulo III — El libro de bitácora', html: '<p>Sobre el atril de roble de la cámara alta descansaba el compendio encuadernado en cuero crudo. Al abrirlo, la caligrafía sepia del último torrero relataba no tormentas, sino nombres de quienes habían llegado buscando refugio.</p>' },
-  4: { capitulo: 'Capítulo IV — El primer destello', html: '<p>Clara encendió la mecha con pulso firme. El prisma de Fresnel giró lentamente sobre su baño de mercurio y una cascada de luz dorada barrió la inmensidad del océano.</p>' },
-};
+function escaparHtml(texto: string): string {
+  return texto.replace(/[&<>"']/g, (caracter) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[caracter] || caracter);
+}
+
+function paginasDeHistoria(historia: Historia | null): Record<number, PaginaManuscrito> {
+  return Object.fromEntries((historia?.capitulos ?? []).map((capitulo) => [capitulo.numero, {
+    id: capitulo.id,
+    capitulo: capitulo.titulo,
+    html: capitulo.html || capitulo.texto.map((parrafo) => `<p>${escaparHtml(parrafo)}</p>`).join(''),
+  }]));
+}
 
 function leerBorrador(clave: string): BorradorEditor | null {
   try {
-    const guardado = localStorage.getItem(clave);
-    return guardado ? JSON.parse(guardado) : null;
+    const valor = localStorage.getItem(clave);
+    return valor ? JSON.parse(valor) as BorradorEditor : null;
   } catch {
     return null;
   }
 }
 
-export default function EditorRuta() {
-  const { id } = useParams();
-  return <Editor key={id || 'nueva'} id={id} />;
+function crearHistoriaEnBlanco(id: string, borrador: BorradorEditor): Historia {
+  return {
+    id,
+    titulo: borrador.titulo || 'Nueva historia',
+    resumen: '',
+    imagen: 'mis-1.jpg',
+    categoria: borrador.categoria || 'Fantasía',
+    categoriaId: borrador.categoriaId || 'cat-1',
+    estado: borrador.estado || 'Borrador',
+    visibilidad: borrador.visibilidad || 'Privada',
+    capitulos: [],
+  };
 }
 
-function Editor({ id }: { id?: string }) {
-  const historia = HISTORIAS_INICIALES.find((h) => h.id === id);
+function CrearHistoriaRuta() {
+  const navigate = useNavigate();
+  const intentoRef = useRef(false);
+  const [intento, setIntento] = useState(0);
+  const [error, setError] = useState('');
 
-  const claveBorrador = `narra_borrador_${id || 'nueva'}`;
-  const [titulo, setTitulo] = useState(() => leerBorrador(claveBorrador)?.titulo || historia?.titulo || 'El susurro del faro olvidado');
+  useEffect(() => {
+    if (intentoRef.current) return;
+    intentoRef.current = true;
+    const clave = 'narra_historia_nueva_id';
+    const id = sessionStorage.getItem(clave) || crypto.randomUUID();
+    sessionStorage.setItem(clave, id);
+    pedirApi<Historia>('/api/stories', {
+      method: 'POST',
+      body: jsonBody({ id, titulo: 'Nueva historia', categoriaId: 'cat-1' }),
+    }).then((historia) => {
+      sessionStorage.removeItem(clave);
+      navigate(`/editor/${historia.id}`, { replace: true });
+    }).catch((fallo: unknown) => {
+      intentoRef.current = false;
+      setError(fallo instanceof Error ? fallo.message : 'No se pudo crear la historia.');
+    });
+  }, [intento, navigate]);
+
+  return (
+    <div className="mx-auto max-w-3xl px-margin py-space-xl text-center">
+      <p role={error ? 'alert' : 'status'} className={error ? 'text-tertiary' : 'text-on-surface-variant'}>
+        {error || 'Creando historia en D1…'}
+      </p>
+      {error && <button type="button" onClick={() => { setError(''); setIntento((n) => n + 1); }} className="mt-4 rounded-full bg-primary px-5 py-2 text-on-primary">Reintentar</button>}
+    </div>
+  );
+}
+
+export default function EditorRuta() {
+  const { id } = useParams();
+  if (!id || id === 'nueva') return <CrearHistoriaRuta />;
+  return <EditorExistente key={id} id={id} />;
+}
+
+function EditorExistente({ id }: { id: string }) {
+  const { datos: historiaDB, cargando, error } = useContenidoRemoto<Historia>(`/api/stories/${encodeURIComponent(id)}`);
+  const [borrador] = useState(() => leerBorrador(`narra_borrador_${id}`));
+  const historia = historiaDB || (borrador ? crearHistoriaEnBlanco(id, borrador) : null);
+
+  if (cargando) return <p role="status" className="mx-auto max-w-3xl px-margin py-space-xl text-center">Cargando manuscrito desde Cloudflare D1…</p>;
+  if (error && !borrador) return <p role="alert" className="mx-auto max-w-3xl px-margin py-space-xl text-center text-tertiary">{error}</p>;
+  if (!historia) return <p role="alert" className="mx-auto max-w-3xl px-margin py-space-xl text-center">No encontramos este manuscrito.</p>;
+
+  return <Editor id={id} historia={historia} borrador={borrador} />;
+}
+
+function Editor({ id, historia, borrador }: { id: string; historia: Historia; borrador: BorradorEditor | null }) {
+  const [titulo, setTitulo] = useState(borrador?.titulo ?? historia.titulo);
   const [paginaActual, setPaginaActual] = useState(1);
-  const [paginas, setPaginas] = useState<Record<number, PaginaManuscrito>>(() => {
-    return leerBorrador(claveBorrador)?.paginas || PAGINAS_INICIALES;
-  });
+  const [paginas, setPaginas] = useState<Record<number, PaginaManuscrito>>(() => ({
+    ...paginasDeHistoria(historia),
+    ...borrador?.paginas,
+  }));
+  const [capitulosPendientes, setCapitulosPendientes] = useState<number[]>(() =>
+    borrador?.capitulosPendientes ?? Object.keys(borrador?.paginas ?? {}).map(Number)
+  );
+  const [historiaPendiente, setHistoriaPendiente] = useState(() =>
+    borrador?.historiaPendiente ?? Boolean(borrador && borrador.titulo !== historia.titulo)
+  );
+  const estado = borrador?.estado ?? historia.estado ?? 'Borrador';
+  const visibilidad = borrador?.visibilidad ?? historia.visibilidad ?? 'Privada';
+  const categoriaId = borrador?.categoriaId ?? historia.categoriaId ?? 'cat-1';
+  const [estadoGuardado, setEstadoGuardado] = useState(borrador ? 'Error al guardar' : 'Guardado en D1');
 
   const [palabras, setPalabras] = useState(0);
   const [panelAbierto, setPanelAbierto] = useState<string | null>(null);
-  const [guardadoManual, setGuardadoManual] = useState(false);
-  const [textoGuardado, setTextoGuardado] = useState('hace 2 min');
   const [apariencia, setApariencia] = useState<AparienciaEditor>({ colorPapel: '#ffffff', fuente: 'Merriweather' });
   const [editor, setEditor] = useState<TiptapEditor | null>(null);
   const [toolbarVersion, setTick] = useState(0);
   const actualizarEstadoEditor = useCallback(() => setTick((tick) => tick + 1), []);
+  const hayCambios = historiaPendiente || capitulosPendientes.length > 0;
 
-  // Autoguardado simple en localStorage con temporizador (debounce)
-  useEffect(() => {
-    const temporizador = setTimeout(() => {
-      try {
-        localStorage.setItem(
-          claveBorrador,
-          JSON.stringify({ titulo, paginas })
-        );
-        setTextoGuardado('hace unos segundos');
-      } catch {
-        // En caso de cuota excedida
-      }
-    }, 2500);
-
-    return () => clearTimeout(temporizador);
-  }, [paginas, titulo, claveBorrador]);
+  const marcarCapituloPendiente = useCallback((numero: number) => {
+    setCapitulosPendientes((prev) => prev.includes(numero) ? prev : [...prev, numero]);
+    setEstadoGuardado('Cambios pendientes');
+  }, []);
 
   const togglePanel = (nombre: string) => {
     setPanelAbierto((prev) => (prev === nombre ? null : nombre));
   };
 
-  const handleGuardarManual = () => {
-    setGuardadoManual(true);
-    try {
-      localStorage.setItem(claveBorrador, JSON.stringify({ titulo, paginas }));
-      setTextoGuardado('ahora mismo');
-    } catch {
-      setTextoGuardado('no se pudo guardar');
-    }
-    setTimeout(() => {
-      setGuardadoManual(false);
-      setTextoGuardado('ahora mismo');
-    }, 2000);
-  };
-
   const handleActualizarContenido = useCallback((html: string, totalPalabras: number) => {
+    const contenido = html === '<p></p>' && !paginas[paginaActual]?.html ? '' : html;
+    if ((paginas[paginaActual]?.html || '') !== contenido) marcarCapituloPendiente(paginaActual);
     setPaginas((prev) => ({
       ...prev,
-      [paginaActual]: { ...prev[paginaActual], html },
+      [paginaActual]: { ...prev[paginaActual], html: contenido },
     }));
     setPalabras(totalPalabras);
-  }, [paginaActual]);
+  }, [paginaActual, paginas, marcarCapituloPendiente]);
 
   const handleCambiarCapitulo = useCallback((capitulo: string) => {
+    marcarCapituloPendiente(paginaActual);
     setPaginas((prev) => ({
       ...prev,
       [paginaActual]: { ...prev[paginaActual], capitulo },
     }));
-  }, [paginaActual]);
+  }, [paginaActual, marcarCapituloPendiente]);
+
+  const cambiarTitulo = (valor: string) => {
+    setTitulo(valor);
+    setHistoriaPendiente(true);
+    setEstadoGuardado('Cambios pendientes');
+  };
+
+  const cambiarPagina = async (numero: number) => {
+    await guardar();
+    setPaginaActual(numero);
+  };
+
+  const guardar = useCallback(async () => {
+    if (!historiaPendiente && capitulosPendientes.length === 0) return;
+    setEstadoGuardado('Guardando...');
+    try {
+      if (historiaPendiente) {
+        await pedirApi(`/api/stories/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          body: jsonBody({ titulo, estado, visibilidad, categoriaId }),
+        });
+      }
+
+      for (const numero of [...capitulosPendientes].sort((a, b) => a - b)) {
+        const pagina = paginas[numero];
+        if (!pagina) continue;
+        if (pagina.id) {
+          await pedirApi(`/api/stories/${encodeURIComponent(id)}/chapters/${encodeURIComponent(pagina.id)}`, {
+            method: 'PUT',
+            body: jsonBody({ titulo: pagina.capitulo || `Capítulo ${numero}`, html: pagina.html || '' }),
+          });
+        } else {
+          const nuevo = await pedirApi<{ id: string }>(`/api/stories/${encodeURIComponent(id)}/chapters`, {
+            method: 'POST',
+            body: jsonBody({ numero, titulo: pagina.capitulo || `Capítulo ${numero}` }),
+          });
+          setPaginas((prev) => ({ ...prev, [numero]: { ...prev[numero], id: nuevo.id } }));
+          await pedirApi(`/api/stories/${encodeURIComponent(id)}/chapters/${encodeURIComponent(nuevo.id)}`, {
+            method: 'PUT',
+            body: jsonBody({ titulo: pagina.capitulo || `Capítulo ${numero}`, html: pagina.html || '' }),
+          });
+        }
+      }
+
+      localStorage.removeItem(`narra_borrador_${id}`);
+      setHistoriaPendiente(false);
+      setCapitulosPendientes([]);
+      setEstadoGuardado('Guardado hace unos segundos');
+    } catch {
+      setEstadoGuardado('Error al guardar');
+    }
+  }, [categoriaId, capitulosPendientes, estado, historiaPendiente, id, paginas, titulo, visibilidad]);
+
+  useEffect(() => {
+    if (!hayCambios) return;
+    const borradorLocal: BorradorEditor = {
+      titulo,
+      paginas,
+      capitulosPendientes,
+      historiaPendiente,
+      estado,
+      visibilidad,
+      categoriaId,
+      categoria: historia.categoria,
+    };
+    try {
+      localStorage.setItem(`narra_borrador_${id}`, JSON.stringify(borradorLocal));
+    } catch {
+      // El texto permanece en pantalla aunque el navegador no pueda guardarlo localmente.
+    }
+    const temporizador = window.setTimeout(() => { void guardar(); }, 1500);
+    return () => window.clearTimeout(temporizador);
+  }, [categoriaId, capitulosPendientes, estado, guardar, hayCambios, historia.categoria, historiaPendiente, id, paginas, titulo, visibilidad]);
 
   return (
     <div className="w-full pt-20 bg-background min-h-screen">
@@ -149,18 +276,18 @@ function Editor({ id }: { id?: string }) {
               <span className="w-8 h-8 rounded-full bg-surface-container-low shadow-sm flex items-center justify-center font-label-sm text-label-sm font-bold">
                 {paginaActual}/4
               </span>
-              <span className="hidden sm:inline text-on-surface-variant font-label-sm text-label-sm">
-                Borrador guardado {textoGuardado}
+              <span className={`hidden sm:inline font-label-sm text-label-sm ${estadoGuardado === 'Error al guardar' ? 'text-tertiary' : 'text-on-surface-variant'}`} role="status">
+                {estadoGuardado}
               </span>
             </div>
 
             <div className="flex items-center gap-space-md">
               <button
                 type="button"
-                onClick={handleGuardarManual}
-                className="px-space-lg py-1.5 rounded-full bg-primary text-on-primary font-label-lg text-label-lg shadow-md hover:bg-primary-container transition-all"
+                onClick={() => { void guardar(); }}
+                className="px-space-lg py-1.5 rounded-full bg-primary text-on-primary font-label-lg text-label-lg hover:bg-primary-container"
               >
-                {guardadoManual ? '✓ Guardado' : 'Guardar'}
+                Guardar
               </button>
               <img alt="Autor" src={ASSETS.avatar} className="w-7 h-7 rounded-full object-cover ring-1 ring-surface-variant" />
             </div>
@@ -173,7 +300,7 @@ function Editor({ id }: { id?: string }) {
             onEditorCreado={setEditor}
             onEstadoEditor={actualizarEstadoEditor}
             tituloHistoria={titulo}
-            onCambiarTitulo={setTitulo}
+            onCambiarTitulo={cambiarTitulo}
             capituloTexto={paginas[paginaActual]?.capitulo || `Capítulo ${paginaActual}`}
             onCambiarCapitulo={handleCambiarCapitulo}
             paginaActual={paginaActual}
@@ -186,7 +313,7 @@ function Editor({ id }: { id?: string }) {
             <button
               type="button"
               disabled={paginaActual === 1}
-              onClick={() => setPaginaActual((p) => p - 1)}
+              onClick={() => { void cambiarPagina(paginaActual - 1); }}
               className="py-1 px-3 rounded-full hover:bg-surface-container disabled:opacity-40"
             >
               ← Página anterior
@@ -195,7 +322,7 @@ function Editor({ id }: { id?: string }) {
             <button
               type="button"
               disabled={paginaActual === 4}
-              onClick={() => setPaginaActual((p) => p + 1)}
+              onClick={() => { void cambiarPagina(paginaActual + 1); }}
               className="py-1 px-3 rounded-full hover:bg-surface-container disabled:opacity-40"
             >
               Página siguiente →
