@@ -15,32 +15,12 @@ import mis2 from '../assets/img/mis-2.jpg';
 import mis3 from '../assets/img/mis-3.jpg';
 import mis4 from '../assets/img/mis-4.jpg';
 import mis5 from '../assets/img/mis-5.jpg';
-import type { Categoria, Historia, Usuario } from '../types';
+import type { Categoria, Historia } from '../types';
 
 export const ASSETS = {
   logo: logoImg,
   avatar: avatarImg,
 };
-
-// Usuarios predefinidos (incluye la cuenta de administrador)
-export const USUARIOS_INICIALES: Usuario[] = [
-  {
-    id: 'usr-admin',
-    nombre: 'Elena Guardiana',
-    email: 'admin@narra.com',
-    password: 'admin12345',
-    rol: 'admin',
-    avatar: avatarImg,
-  },
-  {
-    id: 'usr-cronista',
-    nombre: 'Clara Montejo',
-    email: 'cronista@narra.es',
-    password: 'tinta12345',
-    rol: 'lector',
-    avatar: avatarImg,
-  },
-];
 
 // Categorías iniciales del catálogo
 export const CATEGORIAS_INICIALES: Categoria[] = [

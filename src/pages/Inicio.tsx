@@ -3,7 +3,8 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CATEGORIAS_INICIALES, HISTORIAS_INICIALES } from '../data/datosEjemplo';
+import type { Categoria, Historia } from '../types';
+import { useContenidoRemoto } from '../hooks/useContenidoRemoto';
 import TarjetaHistoria from '../components/TarjetaHistoria';
 
 export default function Inicio() {
@@ -11,9 +12,13 @@ export default function Inicio() {
   const [busqueda, setBusqueda] = useState('');
   const [historiasVisibles, setHistoriasVisibles] = useState(6);
   const [cargandoMas, setCargandoMas] = useState(false);
+  const { datos: historiasDB, cargando, error } = useContenidoRemoto<Historia[]>('/api/stories?public=true');
+  const { datos: categoriasDB } = useContenidoRemoto<Categoria[]>('/api/categories');
+  const historias = historiasDB ?? [];
+  const categorias = categoriasDB ?? [];
 
   // Filtrado reactivo por categoría y término de búsqueda
-  const historiasFiltradas = HISTORIAS_INICIALES.filter((h) => {
+  const historiasFiltradas = historias.filter((h) => {
     const coincideCat = categoriaSeleccionada === 'Todas' || h.categoria === categoriaSeleccionada;
     const termino = busqueda.toLowerCase().trim();
     const coincideTexto =
@@ -159,7 +164,7 @@ export default function Inicio() {
 
           {/* Filtros de Categorías */}
           <div className="flex items-center gap-space-xs overflow-x-auto pb-space-sm mb-space-lg">
-            {['Todas', ...CATEGORIAS_INICIALES.map((c) => c.nombre)].map((cat) => (
+            {['Todas', ...categorias.map((c) => c.nombre)].map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -177,7 +182,11 @@ export default function Inicio() {
           </div>
 
           {/* Rejilla de Historias */}
-          {historiasFiltradas.length > 0 ? (
+          {cargando ? (
+            <p role="status" className="py-space-xl text-center text-on-surface-variant">Cargando historias desde Cloudflare D1…</p>
+          ) : error ? (
+            <p role="alert" className="py-space-xl text-center text-tertiary">{error}</p>
+          ) : historiasFiltradas.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-lg">
               {historiasFiltradas.slice(0, historiasVisibles).map((h) => (
                 <TarjetaHistoria key={h.id} historia={h} />

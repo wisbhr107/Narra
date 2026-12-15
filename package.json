@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "wrangler dev --local --persist-to .wrangler/narra-copy --port 8787",
+    "dev:cloudflare": "vite build && wrangler dev --local --persist-to .wrangler/narra-copy",
     "build": "tsc -b && vite build",
+    "deploy": "npm run build && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "preview": "vite preview"
@@ -21,6 +24,7 @@
     "@tiptap/pm": "^3.32.2",
     "@tiptap/react": "^3.32.2",
     "@tiptap/starter-kit": "^3.32.2",
+    "jose": "^6.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.4"

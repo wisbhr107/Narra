@@ -8,7 +8,6 @@ import RutaProtegida from './components/RutaProtegida';
 
 import Inicio from './pages/Inicio';
 import Login from './pages/Login';
-import Registro from './pages/Registro';
 import MisHistorias from './pages/MisHistorias';
 import Editor from './pages/Editor';
 import Lectura from './pages/Lectura';
@@ -23,7 +22,7 @@ export default function App() {
             {/* Rutas públicas */}
             <Route path="/" element={<Inicio />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/registro" element={<Registro />} />
+            <Route path="/registro" element={<Navigate to="/login" replace />} />
             <Route path="/historia/:id" element={<Lectura />} />
 
             {/* Rutas protegidas (requieren sesión activa) */}

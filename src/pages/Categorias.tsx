@@ -2,15 +2,18 @@
 // Gestión de Categorías para el Administrador (diseño fiel a Stitch)
 
 import { useState, type FormEvent } from 'react';
-import { CATEGORIAS_INICIALES, HISTORIAS_INICIALES } from '../data/datosEjemplo';
-import type { Categoria } from '../types';
+import type { Categoria, Historia } from '../types';
+import { useContenidoRemoto } from '../hooks/useContenidoRemoto';
 
 interface CategoriaBloqueada extends Categoria {
   numHistorias: number;
 }
 
 export default function Categorias() {
-  const [categorias, setCategorias] = useState<Categoria[]>(CATEGORIAS_INICIALES);
+  const { datos: categoriasDB, cargando, error } = useContenidoRemoto<Categoria[]>('/api/categories');
+  const { datos: historiasDB } = useContenidoRemoto<Historia[]>('/api/stories');
+  const [categoriasLocales, setCategoriasLocales] = useState<Categoria[] | null>(null);
+  const categorias = categoriasLocales ?? categoriasDB ?? [];
   const [mostrarCrear, setMostrarCrear] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [busqueda, setBusqueda] = useState('');
@@ -18,7 +21,7 @@ export default function Categorias() {
 
   // Calcular historias asociadas por categoría
   const contarHistorias = (catNombre: string) => {
-    return HISTORIAS_INICIALES.filter((h) => h.categoria === catNombre).length;
+    return (historiasDB ?? []).filter((h) => h.categoria === catNombre).length;
   };
 
   const handleCrear = (e: FormEvent<HTMLFormElement>) => {
@@ -31,7 +34,7 @@ export default function Categorias() {
       icono: '✦',
       fecha: 'Hoy',
     };
-    setCategorias([...categorias, nueva]);
+    setCategoriasLocales([...categorias, nueva]);
     setNuevoNombre('');
     setMostrarCrear(false);
   };
@@ -41,14 +44,14 @@ export default function Categorias() {
     if (num > 0) {
       setCategoriaBloqueada({ ...cat, numHistorias: num });
     } else {
-      setCategorias(categorias.filter((c) => c.id !== cat.id));
+      setCategoriasLocales(categorias.filter((c) => c.id !== cat.id));
     }
   };
 
   const handleRenombrar = (cat: Categoria) => {
     const nombre = window.prompt('Nuevo nombre para la categoría:', cat.nombre);
     if (nombre && nombre.trim()) {
-      setCategorias(categorias.map((c) => (c.id === cat.id ? { ...c, nombre: nombre.trim() } : c)));
+      setCategoriasLocales(categorias.map((c) => (c.id === cat.id ? { ...c, nombre: nombre.trim() } : c)));
     }
   };
 
@@ -59,6 +62,8 @@ export default function Categorias() {
   return (
     <div className="w-full bg-background pt-24 pb-space-xl">
       <div className="max-w-7xl mx-auto px-margin">
+        {cargando && <p role="status" className="mb-space-md text-on-surface-variant">Cargando categorías desde Cloudflare D1…</p>}
+        {error && <p role="alert" className="mb-space-md text-tertiary">{error}</p>}
         {/* Cabecera de administración */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-space-xl">
           <div>

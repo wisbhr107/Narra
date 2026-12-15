@@ -3,15 +3,19 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HISTORIAS_INICIALES } from '../data/datosEjemplo';
 import BarraLateralMisHistorias from '../components/BarraLateralMisHistorias';
 import TarjetaMisHistorias from '../components/TarjetaMisHistorias';
 import type { Historia } from '../types';
+import { useContenidoRemoto } from '../hooks/useContenidoRemoto';
+import { pedirApi } from '../api/narra';
 
 const TEMAS = ['#Todos', '#Faro', '#Viajes', '#Borradores', '#Naturaleza'];
 
 export default function MisHistorias() {
-  const [historias, setHistorias] = useState<Historia[]>(HISTORIAS_INICIALES);
+  const { datos: historiasDB, cargando, error } = useContenidoRemoto<Historia[]>('/api/stories');
+  const [historiasOcultas, setHistoriasOcultas] = useState<string[]>([]);
+  const [errorAccion, setErrorAccion] = useState('');
+  const historias = (historiasDB ?? []).filter((historia) => !historiasOcultas.includes(historia.id));
   const [busqueda, setBusqueda] = useState('');
   const [categoria, setCategoria] = useState('Todas');
   const [etiqueta, setEtiqueta] = useState('Todas');
@@ -34,8 +38,14 @@ export default function MisHistorias() {
       return 0; // Por defecto 'Recientes' mantiene el orden cronológico
     });
 
-  const eliminarHistoria = (id: string) => {
-    setHistorias((prev) => prev.filter((h) => h.id !== id));
+  const eliminarHistoria = async (id: string) => {
+    setErrorAccion('');
+    try {
+      await pedirApi(`/api/stories/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setHistoriasOcultas((prev) => [...prev, id]);
+    } catch (error) {
+      setErrorAccion(error instanceof Error ? error.message : 'No se pudo eliminar la historia.');
+    }
   };
 
   const totalPalabras = historias.reduce((acc, h) => acc + (h.palabras ?? 0), 0);
@@ -47,6 +57,9 @@ export default function MisHistorias() {
       {/* Contenedor principal con margen para la barra fija */}
       <div className="pl-72 w-full">
         <main className="pt-24 pb-space-xl px-space-lg lg:px-margin max-w-7xl mx-auto">
+          {cargando && <p role="status" className="mb-space-md text-on-surface-variant">Cargando historias desde Cloudflare D1…</p>}
+          {error && <p role="alert" className="mb-space-md text-tertiary">{error}</p>}
+          {errorAccion && <p role="alert" className="mb-space-md text-tertiary">{errorAccion}</p>}
           {/* Cabecera y acciones */}
           <section className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-space-xl">
             <div>
